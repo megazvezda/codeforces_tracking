@@ -36,7 +36,7 @@ jobs:
           CGO_ENABLED: "0"
           GOOS: linux
           GOARCH: amd64
-        run: go build -trimpath -o cf /codeforces-tracking/cmd/
+        run: go build -trimpath -o cf /cmd/codeforces-tracking/
 
       - name: Configure SSH
         env:
