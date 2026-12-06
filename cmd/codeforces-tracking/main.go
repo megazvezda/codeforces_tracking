@@ -1,4 +1,4 @@
-package codeforcestracking
+package main
 
 import (
 	"log"
