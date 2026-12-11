@@ -11,25 +11,42 @@ import (
 )
 
 type Tracker struct {
+	startedAtSeconds     int64
 	processedSubmissions map[int]bool
 	wrongAttempts        map[string]int
 }
 
-func NewTracker() *Tracker {
+func NewTracker(startedAt time.Time) *Tracker {
 	return &Tracker{
+		startedAtSeconds:     startedAt.Unix(),
 		processedSubmissions: make(map[int]bool),
 		wrongAttempts:        make(map[string]int),
 	}
 }
 
-func Run(cfg *config.Config) {
+func (tracker *Tracker) processSubmission(submission codeforces.Submission, handle string, notify func(codeforces.Submission, string, int)) {
+	if submission.CreationTimeSeconds < tracker.startedAtSeconds || tracker.processedSubmissions[submission.ID] {
+		return
+	}
+
+	problemID := submission.Problem.Name
+	if submission.Verdict == "OK" {
+		notify(submission, handle, tracker.wrongAttempts[problemID])
+		delete(tracker.wrongAttempts, problemID)
+	} else {
+		tracker.wrongAttempts[problemID]++
+	}
+	tracker.processedSubmissions[submission.ID] = true
+}
+
+func Run(cfg *config.Config, startedAt time.Time) {
 	cfClient := codeforces.NewClient()
 	tgNotifier, err := telegram.NewNotifier(cfg.TelegramToken, cfg.TelegramChatID)
 	if err != nil {
 		log.Fatalf("failed to create telegram notifier: %v", err)
 	}
 
-	tracker := NewTracker()
+	tracker := NewTracker(startedAt)
 
 	for {
 		nextPoll := time.Now().Add(cfg.PollingInterval)
@@ -45,22 +62,7 @@ func Run(cfg *config.Config) {
 			})
 
 			for _, submission := range submissions {
-				if tracker.processedSubmissions[submission.ID] {
-					continue
-				}
-
-				problemID := submission.Problem.Name
-				if submission.Verdict == "OK" {
-					if !tracker.processedSubmissions[submission.ID] {
-						wrongAttempts := tracker.wrongAttempts[problemID]
-						tgNotifier.Notify(submission, handle, wrongAttempts)
-						tracker.processedSubmissions[submission.ID] = true
-						delete(tracker.wrongAttempts, problemID)
-					}
-				} else {
-					tracker.wrongAttempts[problemID]++
-				}
-				tracker.processedSubmissions[submission.ID] = true
+				tracker.processSubmission(submission, handle, tgNotifier.Notify)
 			}
 		}
 		time.Sleep(time.Until(nextPoll))

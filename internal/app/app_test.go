@@ -1,54 +1,45 @@
 package app
 
 import (
+	"reflect"
 	"testing"
+	"time"
 
 	"cfvgtuai/internal/codeforces"
 )
 
-func TestTracker(t *testing.T) {
-	tracker := NewTracker()
+func TestTrackerProcessesSubmissionsFromStartup(t *testing.T) {
+	const startedAtSeconds = 1_700_000_000
+	tracker := NewTracker(time.Unix(startedAtSeconds, 500_000_000))
 
-	submission1 := codeforces.Submission{
-		ID:      1,
-		Problem: codeforces.Problem{Name: "ProblemA"},
-		Verdict: "WRONG_ANSWER",
+	type notification struct {
+		id            int
+		handle        string
+		wrongAttempts int
 	}
-	submission2 := codeforces.Submission{
-		ID:      2,
-		Problem: codeforces.Problem{Name: "ProblemA"},
-		Verdict: "OK",
-	}
-
-	// Process first submission (wrong answer)
-	problemID1 := submission1.Problem.Name
-	if submission1.Verdict != "OK" {
-		tracker.wrongAttempts[problemID1]++
-	}
-	tracker.processedSubmissions[submission1.ID] = true
-
-	if tracker.wrongAttempts[problemID1] != 1 {
-		t.Errorf("Expected wrong attempts to be 1, but got %d", tracker.wrongAttempts[problemID1])
+	var notifications []notification
+	notify := func(submission codeforces.Submission, handle string, wrongAttempts int) {
+		notifications = append(notifications, notification{submission.ID, handle, wrongAttempts})
 	}
 
-	// Process second submission (correct answer)
-	problemID2 := submission2.Problem.Name
-	if submission2.Verdict == "OK" {
-		if !tracker.processedSubmissions[submission2.ID] {
-			wrongAttempts := tracker.wrongAttempts[problemID2]
-			if wrongAttempts != 1 {
-				t.Errorf("Expected wrong attempts to be 1, but got %d", wrongAttempts)
-			}
-			tracker.processedSubmissions[submission2.ID] = true
-			delete(tracker.wrongAttempts, problemID2)
+	problem := codeforces.Problem{Name: "Problem A"}
+	submissions := []codeforces.Submission{
+		{ID: 1, Problem: problem, Verdict: "OK", CreationTimeSeconds: startedAtSeconds - 2},
+		{ID: 2, Problem: problem, Verdict: "WRONG_ANSWER", CreationTimeSeconds: startedAtSeconds - 1},
+		{ID: 3, Problem: problem, Verdict: "WRONG_ANSWER", CreationTimeSeconds: startedAtSeconds},
+		{ID: 4, Problem: problem, Verdict: "OK", CreationTimeSeconds: startedAtSeconds + 1},
+	}
+	for poll := 0; poll < 2; poll++ {
+		for _, submission := range submissions {
+			tracker.processSubmission(submission, "alice", notify)
 		}
 	}
 
-	if _, exists := tracker.wrongAttempts[problemID2]; exists {
-		t.Errorf("Expected wrong attempts for %s to be deleted, but it still exists", problemID2)
+	want := []notification{{id: 4, handle: "alice", wrongAttempts: 1}}
+	if !reflect.DeepEqual(notifications, want) {
+		t.Errorf("notifications = %+v, want %+v", notifications, want)
 	}
-
-	if !tracker.processedSubmissions[submission1.ID] || !tracker.processedSubmissions[submission2.ID] {
-		t.Errorf("Expected both submissions to be marked as processed")
+	if len(tracker.wrongAttempts) != 0 {
+		t.Errorf("wrong attempts after accepted submission = %v, want empty", tracker.wrongAttempts)
 	}
 }
