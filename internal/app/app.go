@@ -32,6 +32,7 @@ func Run(cfg *config.Config) {
 	tracker := NewTracker()
 
 	for {
+		nextPoll := time.Now().Add(cfg.PollingInterval)
 		for _, handle := range cfg.CodeforcesHandles {
 			submissions, err := cfClient.GetUserSubmissions(handle)
 			if err != nil {
@@ -62,6 +63,6 @@ func Run(cfg *config.Config) {
 				tracker.processedSubmissions[submission.ID] = true
 			}
 		}
-		time.Sleep(cfg.PollingInterval)
+		time.Sleep(time.Until(nextPoll))
 	}
 }

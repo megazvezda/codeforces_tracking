@@ -40,19 +40,15 @@ func NewClient() *Client {
 }
 
 func (c *Client) GetUserSubmissions(handle string) ([]Submission, error) {
-	since := time.Since(c.lastRequest)
-	if since < 2*time.Second {
-		time.Sleep(2*time.Second - since)
-	}
-
 	url := fmt.Sprintf("https://codeforces.com/api/user.status?handle=%s&from=1&count=50", handle)
+	// Codeforces allows one request every two seconds, including failed attempts.
+	time.Sleep(time.Until(c.lastRequest.Add(2 * time.Second)))
+	c.lastRequest = time.Now()
 	resp, err := http.Get(url)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
-
-	c.lastRequest = time.Now()
 
 	var apiResp response
 	if err := json.NewDecoder(resp.Body).Decode(&apiResp); err != nil {
